@@ -1,6 +1,6 @@
 [package]
 name = "ikigai-diagram"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "A kernel's arrangement as a picture: urn:diagram:* renders the resolution topology (urn:kernel:topology, or any declaration of a space) as an accessible, deterministic SVG of nested boxes."
@@ -12,14 +12,12 @@ keywords = ["ikigai", "roc", "svg", "diagram", "module"]
 categories = ["visualization", "wasm"]
 
 [dependencies]
-# core 0.4.0 (scope opacity, structured denials; the cascade, epic #3893).
-# Hosts, modules, and test dependencies must move together to share core types.
-ikigai-core = { version = "0.4.0", features = ["declare"] }
+# Core 0.5 cascade: 0.5.7 turns clean reuse on by default.
+ikigai-core = { version = "0.5.7", features = ["declare"] }
 
 # The ecosystem's ONE escaping module (`ikigai_fn::html`, ledger #1813): every piece of
-# text the renderer writes into the SVG goes through it. ⚠ Under 0.x caret rules this is
-# also a CEILING (<0.13.0). 0.12.0 shares core 0.4 types.
-ikigai-fn = "0.12.0"
+# text the renderer writes into the SVG goes through it. 0.13.0 shares core 0.5 types.
+ikigai-fn = "0.13.0"
 
 # The state overlay reads `urn:throttle:state`'s Turtle face. The same parser core's
 # `declare` feature already links (so no new crate enters the graph), at core's own
@@ -29,16 +27,15 @@ oxrdf = "0.3.0"
 
 [dev-dependencies]
 futures = "0.3"
-# The module recipe as one test (`tests/conformance.rs`). 0.15.0 shares core 0.4
-# types; under 0.x caret rules this pin means <0.16.0.
-ikigai-conformance = "0.15.0"
+# The module recipe as one test (`tests/conformance.rs`). 0.16.0 shares core 0.5 types.
+ikigai-conformance = "0.16.0"
 # The contrast floor this ecosystem enforces (`tests/contrast.rs`): `ratio` and the
 # thresholds, from the crate that owns them, rather than a second copy of the WCAG
 # math. A dev-dependency only — the palette is constant, so checking it is a test,
 # and the library itself pays nothing for it.
-ikigai-a11y = "0.7.0"
-# Core 0.4 cascade restore (ledger #3935): engine-level routing tests.
-ikigai-engine = "0.6.0"
+ikigai-a11y = "0.8.0"
+# Engine-level routing tests use the same core as the module.
+ikigai-engine = "0.8.0"
 # The fixture kernel answers the engine's contract requests as JSON.
 serde_json = "1"
 # Parse rendered SVG in accessibility regression tests.
