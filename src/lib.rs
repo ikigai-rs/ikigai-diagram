@@ -121,11 +121,11 @@
 //!
 //! The library builds for `wasm32-unknown-unknown` (CI's `wasm32 lib clippy`), so
 //! the picture can be drawn in the browser. Core's `declare` feature parses with
-//! oxttl/oxrdf, which reach getrandom 0.3 through `rand`; core enables getrandom's
-//! `wasm_js` feature, and from getrandom 0.3.4 that feature alone selects the
+//! oxttl/oxrdf. Dependencies reach getrandom 0.3 and, with oxrdf 0.3.6 or
+//! later, getrandom 0.4 through `rand`. Core enables 0.3's `wasm_js` feature;
+//! this crate enables 0.4's. From getrandom 0.3.4, `wasm_js` alone selects the
 //! browser backend, so a consumer needs no `--cfg getrandom_backend` flag. (A lock
-//! pinned to getrandom 0.3.0–0.3.3 still does; `cargo update -p getrandom` is the
-//! cure.)
+//! pinned to getrandom 0.3.0–0.3.3 still does; update that dependency.)
 #![forbid(unsafe_code)]
 
 pub mod palette;

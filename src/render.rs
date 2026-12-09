@@ -379,6 +379,7 @@ pub(crate) fn problem_in(subject: &str, reason: &str, colors: Colors) -> String 
     let mut svg = String::new();
     let head = Head {
         kind: Kind::Problem,
+        title: None,
         tag: None,
         label: "Not an arrangement",
         detail: String::new(),
@@ -524,6 +525,7 @@ type Run = (&'static str, String);
 /// kind carries, and the node's IRI when it claims one.
 struct Head {
     kind: Kind,
+    title: Option<&'static str>,
     tag: Option<String>,
     label: &'static str,
     detail: String,
@@ -593,6 +595,7 @@ impl Canvas {
     fn space(&mut self, t: &Topology, x: u32, y: u32, w: u32, tag: Option<String>) -> Frag {
         let (kind, label, detail) = describe(t);
         let iri = t.id.as_ref().map(|i| i.as_str().to_string());
+        let title = matches!(t.kind, SpaceKind::Swappable).then_some("Swappable space");
 
         // A named node already drawn: a compact reference, not a second copy.
         if let Some(name) = &iri {
@@ -600,6 +603,7 @@ impl Canvas {
                 let mut svg = String::new();
                 let head = Head {
                     kind,
+                    title,
                     tag,
                     label,
                     detail: String::new(),
@@ -624,6 +628,7 @@ impl Canvas {
         let governed = iri.clone();
         let head = Head {
             kind,
+            title,
             tag,
             label,
             detail,
@@ -718,11 +723,11 @@ impl Canvas {
             bw = w - 2,
             bh = height - 2,
         );
-        if head.label == "Swappable space" {
-            svg.push_str("<g><title>Swappable space</title>\n");
+        if let Some(title) = head.title {
+            let _ = writeln!(svg, "<g><title>{title}</title>");
         }
         self.text(svg, x + PAD, y + PAD / 2, w - 2 * PAD, &runs);
-        if head.label == "Swappable space" {
+        if head.title.is_some() {
             svg.push_str("</g>\n");
         }
         if let Some(iri) = head.iri {
@@ -976,6 +981,7 @@ impl Canvas {
         let mut svg = String::new();
         let head = Head {
             kind: Kind::State,
+            title: None,
             tag: None,
             label: "Governor state",
             detail: plural(board.governors().len(), "governor", "governors"),
@@ -1928,11 +1934,13 @@ mod tests {
             }))
             .child(
                 Topology::new(SpaceKind::Swappable)
+                    .with_id(Some(Iri::parse("urn:iki:space:swappable:live").unwrap()))
                     .child(Topology::new(SpaceKind::EndpointSpace { doors: vec![] })),
             );
         let svg = render(&tree);
         assert!(svg.contains(">Swappable space</tspan>"));
         assert!(svg.contains("<title>Swappable space</title>"));
+        assert!(svg.contains(">urn:iki:space:swappable:live</tspan>"));
         assert!(svg.contains("1 dynamic space, 1 swappable space"));
         assert!(svg.contains("1 endpoint space"));
         assert_legible(&tree);
