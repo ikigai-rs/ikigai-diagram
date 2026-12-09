@@ -12,8 +12,8 @@ keywords = ["ikigai", "roc", "svg", "diagram", "module"]
 categories = ["visualization", "wasm"]
 
 [dependencies]
-# Core 0.5 cascade: 0.5.7 turns clean reuse on by default.
-ikigai-core = { version = "0.5.7", features = ["declare"] }
+# Core 0.5.11 adds the swappable space topology kind.
+ikigai-core = { version = "0.5.11", features = ["declare"] }
 
 # The ecosystem's ONE escaping module (`ikigai_fn::html`, ledger #1813): every piece of
 # text the renderer writes into the SVG goes through it. 0.13.0 shares core 0.5 types.
@@ -24,6 +24,10 @@ ikigai-fn = "0.13.0"
 # floors. ⚠ Under 0.x caret rules these are CEILINGS too (<0.3.0, <0.4.0).
 oxttl = "0.2.3"
 oxrdf = "0.3.0"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# oxrdf 0.3.6 uses getrandom 0.4; core already uses wasm-bindgen on this target.
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
 futures = "0.3"

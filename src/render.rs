@@ -718,7 +718,13 @@ impl Canvas {
             bw = w - 2,
             bh = height - 2,
         );
+        if head.label == "Swappable space" {
+            svg.push_str("<g><title>Swappable space</title>\n");
+        }
         self.text(svg, x + PAD, y + PAD / 2, w - 2 * PAD, &runs);
+        if head.label == "Swappable space" {
+            svg.push_str("</g>\n");
+        }
         if let Some(iri) = head.iri {
             self.text(
                 svg,
@@ -1369,6 +1375,7 @@ fn describe(t: &Topology) -> (Kind, &'static str, String) {
             ),
         ),
         SpaceKind::Mount { prefix } => (Kind::Mount, "Mount", prefix.clone()),
+        SpaceKind::Swappable => (Kind::Dynamic, "Swappable space", String::new()),
         SpaceKind::Dynamic { declaration } => (
             Kind::Dynamic,
             "Dynamic space",
@@ -1464,6 +1471,7 @@ struct Counts {
     fallbacks: usize,
     mounts: usize,
     dynamics: usize,
+    swappables: usize,
     aliases: usize,
     rules: usize,
     limits: usize,
@@ -1493,6 +1501,7 @@ impl Counts {
             SpaceKind::Fallback => self.fallbacks += 1,
             SpaceKind::Mount { .. } => self.mounts += 1,
             SpaceKind::Dynamic { .. } => self.dynamics += 1,
+            SpaceKind::Swappable => self.swappables += 1,
             SpaceKind::Alias { rules, .. } => {
                 self.aliases += 1;
                 self.rules += rules.len();
@@ -1551,6 +1560,7 @@ impl Counts {
         add(self.fallbacks, "fallback", "fallbacks");
         add(self.mounts, "mount", "mounts");
         add(self.dynamics, "dynamic space", "dynamic spaces");
+        add(self.swappables, "swappable space", "swappable spaces");
         add(self.aliases, "alias", "aliases");
         add(self.levels, "level", "levels");
         add(self.limits, "limit", "limits");
@@ -1908,6 +1918,24 @@ mod tests {
     fn the_every_kind_fixture_is_legible() {
         let turtle = include_str!("../tests/fixtures/every-kind.ttl");
         assert_legible(&Topology::from_turtle(turtle).expect("the fixture parses"));
+    }
+
+    #[test]
+    fn swappable_and_dynamic_spaces_are_distinct_and_counted() {
+        let tree = Topology::new(SpaceKind::Fallback)
+            .child(Topology::new(SpaceKind::Dynamic {
+                declaration: Iri::parse("urn:example:declaration").unwrap(),
+            }))
+            .child(
+                Topology::new(SpaceKind::Swappable)
+                    .child(Topology::new(SpaceKind::EndpointSpace { doors: vec![] })),
+            );
+        let svg = render(&tree);
+        assert!(svg.contains(">Swappable space</tspan>"));
+        assert!(svg.contains("<title>Swappable space</title>"));
+        assert!(svg.contains("1 dynamic space, 1 swappable space"));
+        assert!(svg.contains("1 endpoint space"));
+        assert_legible(&tree);
     }
 
     #[test]

@@ -149,3 +149,11 @@ fn xml_edge_cases_are_a_stable_picture() {
     assert_eq!(svg, ikigai_diagram::render(&tree));
     matches("golden/xml-edge-cases.svg", &svg);
 }
+
+#[test]
+fn the_swappable_picture_is_stable() {
+    use ikigai_core::SpaceKind;
+    let tree = Topology::new(SpaceKind::Swappable)
+        .child(Topology::new(SpaceKind::EndpointSpace { doors: vec![] }));
+    matches("golden/swappable.svg", &ikigai_diagram::render(&tree));
+}
