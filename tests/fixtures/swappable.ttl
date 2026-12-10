@@ -1,0 +1,15 @@
+@prefix ik: <https://ikigai-rs.dev/ns#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<urn:ikigai:chain:root> a ik:Chain ;
+    ik:severed false ;
+    ik:layers <urn:ikigai:chain:root:layer:1> .
+<urn:ikigai:chain:root:layer:1> rdf:first <urn:iki:space:swappable:live> ;
+    rdf:rest rdf:nil .
+
+<urn:iki:space:swappable:live> a ik:SwappableSpace ;
+    ik:space <urn:ikigai:space:_:1> .
+
+<urn:ikigai:space:_:1> a ik:EndpointSpace ;
+    ik:doors rdf:nil .

@@ -176,6 +176,12 @@ pub fn named_module_kernel() -> Kernel {
     Kernel::new(Arc::new(host))
 }
 
+/// A named swappable space and its current arrangement from a real kernel.
+pub fn swappable_space() -> Topology {
+    let space = ikigai_core::Swappable::new("live").with_initial(Arc::new(EndpointSpace::new()));
+    Kernel::new(Arc::new(space)).topology()
+}
+
 /// A dynamic declaration and its current inner tree, including nested spaces.
 pub fn dynamic_space() -> Topology {
     Topology::new(SpaceKind::Dynamic {

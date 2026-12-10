@@ -149,3 +149,20 @@ fn xml_edge_cases_are_a_stable_picture() {
     assert_eq!(svg, ikigai_diagram::render(&tree));
     matches("golden/xml-edge-cases.svg", &svg);
 }
+
+#[test]
+fn the_swappable_fixture_is_a_real_kernels_topology() {
+    let tree = common::swappable_space();
+    matches("fixtures/swappable.ttl", &tree.to_turtle());
+    let text = committed("fixtures/swappable.ttl").expect("the fixture");
+    assert_eq!(Topology::from_turtle(&text).expect("it parses"), tree);
+}
+
+#[test]
+fn the_swappable_picture_is_stable() {
+    let text = committed("fixtures/swappable.ttl").expect("the fixture");
+    let tree = Topology::from_turtle(&text).expect("it parses");
+    let svg = ikigai_diagram::render(&tree);
+    assert_eq!(svg, ikigai_diagram::render(&tree), "deterministic");
+    matches("golden/swappable.svg", &svg);
+}

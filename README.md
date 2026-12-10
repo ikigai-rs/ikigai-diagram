@@ -72,6 +72,8 @@ pixels wide however large the arrangement grows:
 - a **chain** lists its corridors innermost first, then the root;
 - a **fallback** numbers its layers in the order they are consulted;
 - a **mount** is labeled with its prefix, around the space it mounts;
+- a **dynamic space** shows its declaration, and a **swappable space** labels an
+  arrangement that can be replaced while the host runs; both contain their current arrangement;
 - an **alias** lists its rules in the order they are tried, then what they
   rewrite into;
 - a **limit** is a dashed box: a hole over its family;

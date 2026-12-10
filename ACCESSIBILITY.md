@@ -46,7 +46,7 @@ as an `<img>` with its own `alt` text), and the host's page is the host's.
   is in Known limitations: it is one flat string.
 - **Real text.** Every label is a `<text>` element, never a path.
 - **Not color alone.** Every box carries its kind as a word in its header band (Chain, Fallback,
-  Mount, Dynamic space, Alias, Limit, Level, ...), and door rows say their match kind in words (`exact`,
+  Mount, Dynamic space, Swappable space, Alias, Limit, Level, ...), and door rows say their match kind in words (`exact`,
   `template`, `prefix`, `custom`); the colors and the dashed (limit) and dotted (opaque) outlines
   repeat what the words say.
 - **Contrast in both schemes.** Every color is a token from `src/palette.rs`, light by default and
@@ -90,6 +90,7 @@ assistive technology.
 | A large arrangement stays usable: a short name, the summary first, then every door in order | Pass | `a_large_arrangement_opens_with_its_summary_and_lists_every_door_in_order` in `tests/audit.rs`: 200 doors in 20 spaces, every pattern cut in the picture and whole in the `<desc>`. Whether a listener finds a 200-door description usable has not been tried with a person or a screen reader (see Screen reader). |
 | Ids distinct between two pictures in one page, and the status region's id kept across a redraw | Blocked | No test asserts either; the golden files fix the ids' bytes, not their distinctness or stability. |
 | Real text, and every kind and match kind as a word | Pass | `tests/golden.rs` holds the every-kind picture, every word in it, byte for byte; `tests/space_name.rs` checks the header band's text. |
+| Swappable space label, `<title>Swappable space</title>`, child, and separate summary count | Pass | `swappable_and_dynamic_spaces_are_distinct_and_counted` in `src/render.rs` checks the SVG text, name, and layout alongside a dynamic space; `the_swappable_picture_is_stable` renders the round-tripped named fixture. |
 | Text and outline contrast (SC 1.4.3, 1.4.11) in both schemes, state marks and the change marker included | Pass | `tests/contrast.rs`, `ikigai-a11y` 0.6.0's `ratio` and thresholds, over every pair the token tables define. Measures the tables, not a rendered picture or a host page. |
 | Dark scheme behind `prefers-color-scheme`, and `scheme=` forcing one scheme | Pass | `tests/contrast.rs` (both media-query tests); `a_picture_takes_the_colors_its_page_asks_for` in `tests/endpoints.rs`. |
 | No color outside the tokens, no inline `style`, `fill` and `stroke` keywords only | Pass | `the_picture_draws_no_color_outside_the_token_tables` in `tests/contrast.rs`, over the golden pictures. |
