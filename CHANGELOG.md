@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Draw swappable spaces with their own label, title, and summary count.
 - Enable getrandom 0.4's `wasm_js` feature for wasm32 builds with oxrdf 0.3.6 or later.
