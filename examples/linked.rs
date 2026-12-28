@@ -18,5 +18,8 @@ fn main() {
         names.map(|n| (n, format!("https://example.org/r/{n}"))),
     )
     .expect("accepted");
-    print!("{}", ikigai_diagram::render_linked_in(&tree, colors, &links));
+    print!(
+        "{}",
+        ikigai_diagram::render_linked_in(&tree, colors, &links)
+    );
 }
