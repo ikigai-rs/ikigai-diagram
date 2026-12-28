@@ -22,6 +22,9 @@ ikigai-fn = "0.13.0"
 # The state overlay reads `urn:throttle:state`'s Turtle face. The same parser core's
 # `declare` feature already links (so no new crate enters the graph), at core's own
 # floors. ⚠ Under 0.x caret rules these are CEILINGS too (<0.3.0, <0.4.0).
+# The host's table of links (`links=`, `links::Links::parse`) is JSON, the shape
+# ikigai-ui's home mapping takes; serde_json is already in the graph through core.
+serde_json = "1"
 oxttl = "0.2.3"
 oxrdf = "0.3.0"
 
@@ -40,7 +43,5 @@ ikigai-conformance = "0.16.0"
 ikigai-a11y = "0.8.0"
 # Engine-level routing tests use the same core as the module.
 ikigai-engine = "0.8.0"
-# The fixture kernel answers the engine's contract requests as JSON.
-serde_json = "1"
 # Parse rendered SVG in accessibility regression tests.
 roxmltree = "0.20"

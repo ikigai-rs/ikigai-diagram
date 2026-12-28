@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 
 use ikigai_core::{Door, SpaceKind, Topology, TopologyRule};
 
+use crate::links::Links;
 use crate::palette::{self, Colors, Kind};
 use crate::state::{span, Board, Change, Changes, Governor, GovernorKind, KeyState, Mode, Tone};
 
@@ -98,7 +99,41 @@ pub fn render(topology: &Topology) -> String {
 /// assert!(render_in(&leaf, Colors::Light).contains(".ikd-bg{fill:#ffffff}"));
 /// ```
 pub fn render_in(topology: &Topology, colors: Colors) -> String {
-    Layout::of(topology).colored(colors).svg()
+    render_linked_in(topology, colors, &Links::none())
+}
+
+/// [`render_in`], with each box whose name `links` gives an address drawn as a link to it.
+///
+/// With no addresses the picture is [`render_in`]'s, byte for byte. With addresses, the
+/// root is a `role="group"` (still named by its `<title>` and described by its `<desc>`),
+/// because a screen reader treats everything inside a `role="img"` as decoration and would
+/// never announce a link there. Each box whose IRI `links` holds has its header band
+/// wrapped in an `<a href>` (the band, not the whole box, since a box holds the boxes it
+/// encloses and a link may not hold another), named by an `aria-label` that says what it
+/// opens and which box it is, in the order the `<desc>` states the same boxes. The drawn
+/// text is `aria-hidden`: the `<desc>` and the links' names carry it, so nothing is read
+/// twice and no row is read as fragments. A box with no address is drawn as it was.
+///
+/// ```
+/// use ikigai_core::{Door, MatchKind, SpaceKind, Topology};
+/// use ikigai_diagram::{links::Links, palette::Colors, render_in, render_linked_in};
+///
+/// let leaf = Topology::new(SpaceKind::EndpointSpace {
+///     doors: vec![Door::new("urn:hello", MatchKind::Exact, "hello")],
+/// })
+/// .with_id(Some(ikigai_core::space_iri("hello")));
+/// let links = Links::from_pairs([("urn:iki:space:hello", "https://example.org/hello")]).unwrap();
+/// let svg = render_linked_in(&leaf, Colors::Auto, &links);
+/// assert!(svg.contains("role=\"group\""));
+/// assert!(svg.contains(
+///     "<a class=\"ikd-a\" href=\"https://example.org/hello\" \
+///      aria-label=\"Open urn:iki:space:hello: space 1, Endpoints\">"
+/// ));
+/// // No addresses: the picture without links, byte for byte.
+/// assert_eq!(render_linked_in(&leaf, Colors::Auto, &Links::none()), render_in(&leaf, Colors::Auto));
+/// ```
+pub fn render_linked_in(topology: &Topology, colors: Colors, links: &Links) -> String {
+    Layout::of(topology, links).colored(colors).svg()
 }
 
 /// Render an arrangement with a STATE LAYER: what the governors on `board` hold,
@@ -152,10 +187,25 @@ pub fn render_with_state(topology: &Topology, board: &Board) -> String {
 
 /// [`render_with_state`], carrying only the colors `colors` chooses.
 pub fn render_with_state_in(topology: &Topology, board: &Board, colors: Colors) -> String {
+    render_with_state_linked_in(topology, board, None, colors, &Links::none())
+}
+
+/// [`render_with_state_in`] (or with `before`, [`render_with_changes_in`]), with the boxes
+/// `links` gives addresses drawn as links, as [`render_linked_in`] draws them. The drawing
+/// inside is then a `role="group"` rather than a `role="img"`; the `role="status"` words
+/// below it are unchanged. An empty board draws [`render_linked_in`]'s picture.
+pub fn render_with_state_linked_in(
+    topology: &Topology,
+    board: &Board,
+    before: Option<&Board>,
+    colors: Colors,
+    links: &Links,
+) -> String {
     if board.is_empty() {
-        return render_in(topology, colors);
+        return render_linked_in(topology, colors, links);
     }
-    Layout::with_state(topology, board, None)
+    let changes = before.map(|before| Changes::between(before, board));
+    Layout::with_state(topology, board, changes, links)
         .colored(colors)
         .svg()
 }
@@ -201,13 +251,7 @@ pub fn render_with_changes_in(
     before: &Board,
     colors: Colors,
 ) -> String {
-    if board.is_empty() {
-        return render_in(topology, colors);
-    }
-    let changes = Changes::between(before, board);
-    Layout::with_state(topology, board, Some(changes))
-        .colored(colors)
-        .svg()
+    render_with_state_linked_in(topology, board, Some(before), colors, &Links::none())
 }
 
 /// A laid-out picture: the body, its height, and what the prose summary needs.
@@ -220,6 +264,9 @@ pub(crate) struct Layout {
     /// the id the picture's ids derive from (the PLAIN arrangement's, so a redraw of the
     /// same arrangement with new state keeps the status region's id).
     status: Option<Status>,
+    /// Whether the picture links its boxes: its drawing is then a `role="group"`, not a
+    /// `role="img"`, so a screen reader meets the links.
+    linked: bool,
     /// Every line of text placed, for the legibility tests. Recorded in every build,
     /// not only under `cfg(test)`, so the layout the tests check is the one that
     /// ships; only the tests read it, hence the allow outside them.
@@ -249,8 +296,11 @@ pub(crate) struct Status {
 }
 
 impl Layout {
-    pub(crate) fn of(topology: &Topology) -> Layout {
-        let mut canvas = Canvas::default();
+    pub(crate) fn of(topology: &Topology, links: &Links) -> Layout {
+        let mut canvas = Canvas {
+            links: links.clone(),
+            ..Canvas::default()
+        };
         let frag = canvas.node(topology, MARGIN, MARGIN, WIDTH - 2 * MARGIN, None);
         let height = frag.height + 2 * MARGIN;
         Layout {
@@ -259,6 +309,7 @@ impl Layout {
             title: title(topology),
             desc: canvas.counts.describe(topology) + &canvas.listing(),
             status: None,
+            linked: canvas.linked(),
             texts: canvas.texts,
             colors: Colors::Auto,
         }
@@ -269,17 +320,26 @@ impl Layout {
         topology: &Topology,
         board: &Board,
         changes: Option<Changes>,
+        links: &Links,
     ) -> Layout {
-        let plain = Layout::of(topology);
+        // The status region's id derives from the plain, UNLINKED arrangement: links are
+        // the host's, and the same arrangement keeps the same region.
+        let plain = Layout::of(topology, &Links::none());
         let marked = changes.is_some();
         let mut canvas = Canvas {
             overlay: Overlay::of(board, changes),
+            links: links.clone(),
             ..Canvas::default()
         };
+        let linked = canvas.linked();
         let w = WIDTH - 2 * MARGIN;
         let frag = canvas.node(topology, MARGIN, MARGIN, w, None);
         let top = MARGIN + frag.height + GAP;
+        // The words below are the live region a screen reader reads: never hidden, so
+        // drawn as if unlinked.
+        let links = std::mem::take(&mut canvas.links);
         let summary = canvas.summary(board, MARGIN, top, w);
+        canvas.links = links;
         let mut desc = canvas.counts.describe(topology);
         desc.push_str(&format!(
             " Over it, the state of {}, drawn in the box of each space governed and stated in \
@@ -303,6 +363,7 @@ impl Layout {
                 id: format!("ikds-{:016x}", fnv1a(plain.body.as_bytes())),
                 marked,
             }),
+            linked,
             texts: canvas.texts,
             colors: Colors::Auto,
         }
@@ -319,11 +380,12 @@ impl Layout {
             return self.svg_with_state(status);
         }
         let id = format!("ikd-{:016x}", fnv1a(self.body.as_bytes()));
+        let role = self.role();
         let mut out = String::with_capacity(self.body.len() + 4096);
         let _ = write!(
             out,
             "<svg xmlns=\"http://www.w3.org/2000/svg\" xml:lang=\"en\" lang=\"en\" width=\"{WIDTH}\" height=\"{h}\" \
-             viewBox=\"0 0 {WIDTH} {h}\" role=\"img\" aria-labelledby=\"{id}-title\" \
+             viewBox=\"0 0 {WIDTH} {h}\" role=\"{role}\" aria-labelledby=\"{id}-title\" \
              aria-describedby=\"{id}-desc\" \
              class=\"ikd\">\n<title id=\"{id}-title\">{title}</title>\n\
              <desc id=\"{id}-desc\">{desc}</desc>\n<style>{style}</style>\n\
@@ -331,11 +393,29 @@ impl Layout {
             h = self.height,
             title = xml(&self.title),
             desc = xml(&self.desc),
-            style = palette::stylesheet_in(self.colors),
+            style = self.links_style(palette::stylesheet_in(self.colors)),
         );
         out.push_str(&self.body);
         out.push_str("</svg>\n");
         out
+    }
+
+    /// The drawing's role: an image, or with links a group, since a screen reader treats
+    /// everything inside an image as decoration and would never announce a link there.
+    fn role(&self) -> &'static str {
+        if self.linked {
+            "group"
+        } else {
+            "img"
+        }
+    }
+
+    /// The stylesheet, with the focus ring's rules when the picture has links.
+    fn links_style(&self, mut css: String) -> String {
+        if self.linked {
+            css.push_str(&palette::link_rules_in(self.colors));
+        }
+        css
     }
 
     /// A picture with a state layer: a `role="group"` named by its title, holding the
@@ -351,11 +431,12 @@ impl Layout {
              class=\"ikd\">\n<title id=\"{id}-title\">{title}</title>\n\
              <desc id=\"{id}-desc\">{desc}</desc>\n<style>{style}</style>\n\
              <rect class=\"ikd-bg\" width=\"{WIDTH}\" height=\"{h}\"/>\n\
-             <g role=\"img\" aria-labelledby=\"{id}-title\" aria-describedby=\"{id}-desc\">\n",
+             <g role=\"{role}\" aria-labelledby=\"{id}-title\" aria-describedby=\"{id}-desc\">\n",
             h = self.height,
             title = xml(&self.title),
             desc = xml(&self.desc),
-            style = palette::stylesheet_with_state_in(self.colors, status.marked),
+            style = self.links_style(palette::stylesheet_with_state_in(self.colors, status.marked)),
+            role = self.role(),
         );
         out.push_str(&self.body);
         let _ = write!(
@@ -403,6 +484,7 @@ pub(crate) fn problem_in(subject: &str, reason: &str, colors: Colors) -> String 
         title: format!("Not an arrangement: {subject}"),
         desc: format!("{subject} does not declare an arrangement: {reason}"),
         status: None,
+        linked: false,
         texts: canvas.texts,
         colors,
     }
@@ -469,6 +551,9 @@ struct Canvas {
     path: Vec<usize>,
     /// How many boxes each open box has drawn inside it so far.
     inside: Vec<usize>,
+    /// The addresses the host gave the boxes. Empty: no links, and the picture is the
+    /// picture without them, byte for byte.
+    links: Links,
 }
 
 /// What the state layer draws where: every governed space's governors, by the
@@ -533,6 +618,74 @@ struct Head {
 }
 
 impl Canvas {
+    /// Whether the picture links its boxes: the host gave it addresses.
+    fn linked(&self) -> bool {
+        !self.links.is_empty()
+    }
+
+    /// The attribute that keeps drawn text from being read a second time, in a linked
+    /// picture: its root is a `role="group"`, not an image, so its drawn text is no longer
+    /// decoration. The `<desc>` says everything the text says, whole, and each link's
+    /// `aria-label` names its box; the text is drawn for the eye only.
+    fn hidden(&self) -> &'static str {
+        if self.linked() {
+            " aria-hidden=\"true\""
+        } else {
+            ""
+        }
+    }
+
+    /// A group that carries a tooltip `<title>`: hidden like [`Canvas::hidden`] in a
+    /// linked picture, so a row's tooltip is not read as a group's name.
+    fn group(&self) -> &'static str {
+        if self.linked() {
+            "<g aria-hidden=\"true\">"
+        } else {
+            "<g>"
+        }
+    }
+
+    /// Open a box's link around its header band when the host gave its name an address;
+    /// returns whether it did. The link's name says what it opens and which box it is,
+    /// in the words the `<desc>` uses for the same box.
+    fn open_link(&self, svg: &mut String, head: &Head, again: bool) -> bool {
+        let Some(href) = head.iri.as_deref().and_then(|iri| self.links.href(iri)) else {
+            return false;
+        };
+        let path: Vec<String> = self.path.iter().map(usize::to_string).collect();
+        let mut name = format!(
+            "Open {}: space {}",
+            head.iri.as_deref().unwrap_or_default(),
+            path.join(".")
+        );
+        if let Some(tag) = &head.tag {
+            let _ = write!(name, ", {tag}");
+        }
+        let _ = write!(name, ", {}", head.label);
+        if again {
+            name.push_str(", reached again");
+        }
+        let _ = writeln!(
+            svg,
+            "<a class=\"ikd-a\" href=\"{}\" aria-label=\"{}\">",
+            ikigai_fn::html::attr(href),
+            xml(&name),
+        );
+        true
+    }
+
+    /// Close a link [`Canvas::open_link`] opened, with the focus ring over the band.
+    fn close_link(svg: &mut String, x: u32, y: u32, w: u32, height: u32) {
+        let _ = writeln!(
+            svg,
+            "<rect class=\"ikd-ring\" x=\"{bx}\" y=\"{by}\" width=\"{bw}\" height=\"{bh}\" rx=\"3\"/>\n</a>",
+            bx = x + 2,
+            by = y + 2,
+            bw = w - 4,
+            bh = height - 4,
+        );
+    }
+
     /// Lay out one node at `(x, y)` in a box `w` wide. `tag` is what the parent
     /// calls it (`layer 2`, `root`, `confined to`).
     fn node(&mut self, t: &Topology, x: u32, y: u32, w: u32, tag: Option<String>) -> Frag {
@@ -610,7 +763,12 @@ impl Canvas {
                     iri: iri.clone(),
                 };
                 self.say_space(&head, true);
-                let mut cursor = self.header(&mut svg, x, y, w, head) + PAD / 2;
+                let link = self.open_link(&mut svg, &head, true);
+                let band = self.header(&mut svg, x, y, w, head);
+                if link {
+                    Canvas::close_link(&mut svg, x, y, w, band);
+                }
+                let mut cursor = band + PAD / 2;
                 self.text(
                     &mut svg,
                     x + PAD,
@@ -635,7 +793,12 @@ impl Canvas {
             iri,
         };
         self.say_space(&head, false);
-        let mut cursor = self.header(&mut svg, x, y, w, head) + PAD / 2;
+        let link = self.open_link(&mut svg, &head, false);
+        let band = self.header(&mut svg, x, y, w, head);
+        if link {
+            Canvas::close_link(&mut svg, x, y, w, band);
+        }
+        let mut cursor = band + PAD / 2;
 
         // The state layer: what governs this space, under its header band.
         if let Some(space) = &governed {
@@ -724,7 +887,7 @@ impl Canvas {
             bh = height - 2,
         );
         if let Some(title) = head.title {
-            let _ = writeln!(svg, "<g><title>{title}</title>");
+            let _ = writeln!(svg, "{}<title>{title}</title>", self.group());
         }
         self.text(svg, x + PAD, y + PAD / 2, w - 2 * PAD, &runs);
         if head.title.is_some() {
@@ -811,7 +974,12 @@ impl Canvas {
                     .unwrap_or_else(|| "an anonymous corridor".into());
                 let _ = write!(title, ", which confines its sub-requests to {name}");
             }
-            let _ = write!(svg, "<g><title>{}</title>\n{row}</g>\n", xml(&title));
+            let _ = write!(
+                svg,
+                "{}<title>{}</title>\n{row}</g>\n",
+                self.group(),
+                xml(&title)
+            );
             self.say(title);
             y += LINE;
             if let Some(corridor) = &door.confined {
@@ -882,7 +1050,12 @@ impl Canvas {
                 "rule {n} ({keyword}): {} rewrites to {}",
                 rule.from, rule.to
             );
-            let _ = write!(svg, "<g><title>{}</title>\n{row}</g>\n", xml(&title));
+            let _ = write!(
+                svg,
+                "{}<title>{}</title>\n{row}</g>\n",
+                self.group(),
+                xml(&title)
+            );
             self.say(title);
             y += LINE;
         }
@@ -1067,13 +1240,18 @@ impl Canvas {
             width: advance(used),
             limit: x + width,
         });
-        let mut line = format!("<text x=\"{x}\" y=\"{}\">", top + BASELINE);
+        let mut line = format!("<text x=\"{x}\" y=\"{}\"{}>", top + BASELINE, self.hidden());
         for (class, s) in &fitted {
             let _ = write!(line, "<tspan class=\"{class}\">{}</tspan>", xml(s));
         }
         line.push_str("</text>");
         if truncated {
-            let _ = writeln!(svg, "<g><title>{}</title>{line}</g>", xml(&full));
+            let _ = writeln!(
+                svg,
+                "{}<title>{}</title>{line}</g>",
+                self.group(),
+                xml(&full)
+            );
         } else {
             let _ = writeln!(svg, "{line}");
         }
@@ -1851,7 +2029,7 @@ mod tests {
     /// No two lines of text overlap, and every line stays inside its box and the
     /// picture's width bound.
     fn assert_legible(tree: &Topology) {
-        let layout = Layout::of(tree);
+        let layout = Layout::of(tree, &Links::none());
         assert!(layout.texts.len() > 2, "the check saw the picture's text");
         for (i, a) in layout.texts.iter().enumerate() {
             assert!(a.x + a.width <= a.limit, "text overruns its box: {a:?}");
@@ -1877,7 +2055,7 @@ mod tests {
             "the desc counts them"
         );
         // Vertical flow: one row per door, plus the boxes — a tall page, never a wide one.
-        let layout = Layout::of(&tree);
+        let layout = Layout::of(&tree, &Links::none());
         assert!(layout.height > 138 * LINE, "{}", layout.height);
         assert!(layout.height < 138 * LINE * 3, "{}", layout.height);
     }
@@ -1975,7 +2153,7 @@ mod tests {
             ),
         ] {
             let board = Board::from_turtle(&board).expect("the board parses");
-            let layout = Layout::with_state(&governed, &board, None);
+            let layout = Layout::with_state(&governed, &board, None, &Links::none());
             assert!(layout.texts.len() > 2);
             for (i, a) in layout.texts.iter().enumerate() {
                 assert!(a.x + a.width <= a.limit, "text overruns its box: {a:?}");

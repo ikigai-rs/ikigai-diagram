@@ -68,6 +68,15 @@ as an `<img>` with its own `alt` text), and the host's page is the host's.
   color (go, wait, stop) repeats the word. With `before=` an earlier board, each key that
   changed is marked in words right after its state word (`(was CLOSED)`, `(new)`,
   `(changed)`), and the words below begin with what changed, or say nothing did.
+- **Links, when the host supplies addresses (SC 1.1.1, 2.1.1, 2.4.4, 2.4.7, 4.1.2).** With
+  `links=`, each box whose name has an address has its header band wrapped in an `<a href>`
+  named by an `aria-label` (`Open <name>: space 1.2, root, Fallback`), in the order the `<desc>`
+  states the same boxes. The drawing is then a `role="group"`, not a `role="img"`, because a
+  screen reader treats an image's content as decoration and never announces a link inside it;
+  the `<desc>` stays words only. The drawn text is `aria-hidden` (the `<desc>` and the links'
+  names carry it), and the state layer's `role="status"` words are not. A focused link draws a
+  3-pixel ring in the text color, which clears 3:1 on the page and on every band. With no
+  addresses, nothing changes.
 - **The page's own colors.** `scheme=light` or `scheme=dark` draws one scheme with no media
   query, for a host page with a theme of its own; `auto`, the default, follows the viewer.
 
@@ -99,8 +108,9 @@ assistive technology.
 | State as words in a polite, atomic live region that states what the layer draws; changes marked in words | Pass | `tests/state.rs`: `every_state_value_has_a_word`, `the_words_say_everything_the_layer_shows_in_a_live_region`, `before_marks_what_changed_since_an_earlier_board`, `a_hostile_prefix_is_text_never_markup`, two golden state pictures. Checks the markup; no announcement was heard. |
 | Live region announces on a redraw in a host | Blocked | No host or screen-reader run; see Known limitations. |
 | Browser rendering | Blocked | No browser run for this update. Historical: `tests/golden/state-every-state.svg` was looked at in a browser, light scheme only, on 2026-10-24; browser and version were not recorded, and CI does not repeat it. |
+| Links: name, order, focus ring, refused schemes, unchanged without addresses | Pass | `tests/links.rs` (roxmltree 0.20), `links_are_the_hosts_and_a_refused_scheme_is_refused` in `tests/endpoints.rs`, `the_focus_ring_meets_the_non_text_floor_on_every_surface` in `tests/contrast.rs`; on 2026-12-28, headless Chromium 156.0.8078.4 (Playwright's headless shell) over CDP read the accessibility tree of the every-kind picture with all seven names linked, inline in a page, light and dark: 8 links with their names in reading order, the root a named group, no drawn text exposed, Tab reaching the links in the same order with the ring drawn. |
 | Manual keyboard | Blocked | No person has performed a keyboard pass. The golden pictures hold no link or `tabindex` (read with `grep` on 2026-11-12), so nothing in them takes focus. |
-| Automated accessibility checker (axe or similar) | Blocked | None has been run against any picture; no browser checker is configured. |
+| Automated accessibility checker (axe or similar) | Pass (linked every-kind picture only) | axe-core 4.13.0 in headless Chromium 156.0.8078.4, light and dark, on 2026-12-28: no violations. Run by hand for ledger #5395, not in CI; no other picture has been checked. |
 | Screen reader | Blocked | No screen reader has been used on any picture; no screen-reader session was available for this update. |
 | Screen magnifier | Blocked | No screen magnifier has been used on any picture; no magnifier session was available for this update. |
 | Speech input | Blocked | No speech-input software has been used on any picture; no speech-input session was available for this update. |
@@ -145,6 +155,7 @@ against main on 2026-11-12, and updated with the change of 2026-11-22, not by te
 | 2026-10-24 | The state layer: governor state drawn over the arrangement as words, and a live region of text ([PR 13](https://github.com/ikigai-rs/ikigai-diagram/pull/13)). |
 | 2026-10-25 | `scheme=` on every picture ([PR 15](https://github.com/ikigai-rs/ikigai-diagram/pull/15)); `before=` marks what changed in words, `focus=` draws one space ([PR 16](https://github.com/ikigai-rs/ikigai-diagram/pull/16)). |
 | 2026-11-12 | How it is tested, as a Check, Result and Evidence table: every check Pass, Fail or Blocked, each Pass run on main. |
+| 2026-12-28 | Links to the resources the boxes name, at addresses the host supplies (ledger #5395). |
 | 2026-11-22 | The `<desc>` states everything drawn, every door's pattern, match kind and endpoint included, in reading order after its summary; the picture is named by its `<title>` and described by its `<desc>` (`aria-describedby`); `tests/audit.rs` (ledger #4013). |
 
 ## Contributing
