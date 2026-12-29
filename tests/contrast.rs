@@ -243,3 +243,22 @@ fn the_state_layer_carries_both_schemes_and_its_dark_one_is_behind_the_media_que
         .expect("a media query before the dark state tokens");
     assert!(at_light < media, "the light tokens are outside the query");
 }
+
+/// The focus ring a link draws (ledger #5395) is the scheme's text color: it holds the
+/// non-text floor (3:1, SC 1.4.11) against the page and against every band it is drawn over.
+#[test]
+fn the_focus_ring_meets_the_non_text_floor_on_every_surface() {
+    for scheme in [&LIGHT, &DARK] {
+        let mut surfaces = vec![scheme.background];
+        surfaces.extend(scheme.kinds.iter().map(|(_, _, band)| *band));
+        for surface in surfaces {
+            let r = ratio(color(scheme.text), color(surface));
+            assert!(
+                r >= NON_TEXT_MIN,
+                "{} ring {} on {surface}: {r:.2}",
+                scheme.name,
+                scheme.text
+            );
+        }
+    }
+}

@@ -321,7 +321,7 @@ fn a_picture_takes_the_colors_its_page_asks_for() {
 fn present_optional_arguments_must_be_valid_text() {
     let kernel = kernel_with(EndpointSpace::new());
     let mut accepted = Vec::new();
-    for name in ["scheme", "focus", "before"] {
+    for name in ["scheme", "focus", "before", "links"] {
         let request = Request::new(ikigai_core::Verb::Source, iri(ikigai_diagram::STATE))
             .with_arg(name, ArgRef::Inline(vec![0xff]));
         let result = block_on(kernel.issue(request, &Capability::scoped([CAP_INSPECT])));
@@ -333,5 +333,41 @@ fn present_optional_arguments_must_be_valid_text() {
     assert!(
         accepted.is_empty(),
         "invalid UTF-8 was not refused for {accepted:?}"
+    );
+}
+
+/// `links=` (ledger #5395): the host's addresses for its boxes. Absent, the picture is the
+/// picture as before; a refused scheme is the caller's mistake, refused by name.
+#[test]
+fn links_are_the_hosts_and_a_refused_scheme_is_refused() {
+    let kernel = kernel_with(EndpointSpace::new());
+    let draw = |links: Option<&str>| {
+        let mut request = Request::new(ikigai_core::Verb::Source, iri(KERNEL));
+        if let Some(l) = links {
+            request = request.with_arg("links", ArgRef::Inline(l.as_bytes().to_vec()));
+        }
+        block_on(kernel.issue(request, &Capability::scoped([CAP_INSPECT])))
+    };
+    let plain = text(&draw(None).unwrap());
+    assert!(plain.contains("role=\"img\"") && !plain.contains("<a "));
+    let linked = text(
+        &draw(Some(
+            r#"[{"name": "urn:iki:space:diagram", "href": "https://example.org/diagram"}]"#,
+        ))
+        .unwrap(),
+    );
+    assert!(
+        linked.contains(
+            "href=\"https://example.org/diagram\" aria-label=\"Open urn:iki:space:diagram: "
+        ),
+        "{linked}"
+    );
+    let refused = draw(Some(
+        r#"[{"name": "urn:iki:space:diagram", "href": "javascript:alert(1)"}]"#,
+    ))
+    .expect_err("a refused scheme");
+    assert!(
+        matches!(refused, Error::InvalidArgument { ref name, .. } if name == "links"),
+        "{refused:?}"
     );
 }

@@ -292,6 +292,23 @@ pub(crate) fn stylesheet_in(colors: Colors) -> String {
     )
 }
 
+/// The focus ring a link in the picture draws when the keyboard reaches it: the scheme's
+/// TEXT color, 3 pixels wide, over the link's header band. Text holds 4.5:1 on the page
+/// and on every band (`tests/contrast.rs`), so the ring clears the 3:1 floor for a focus
+/// indicator (SC 1.4.11, 2.4.7) against everything it is drawn over or beside.
+pub(crate) fn link_rules_in(colors: Colors) -> String {
+    let ring = |scheme: &Scheme| {
+        format!(
+            ".ikd-a:focus-visible .ikd-ring{{stroke:{text}}}",
+            text = scheme.text
+        )
+    };
+    format!(
+        ".ikd-ring{{fill:none;stroke-width:3}}{tokens}",
+        tokens = colors.tokens(ring(&LIGHT), ring(&DARK)),
+    )
+}
+
 /// The color of the CHANGED marker (`ikd-chg`) in the light scheme: what a state was, or
 /// `GONE`, `(new)`, `(changed)`, beside a key's state word when a picture marks what changed
 /// since an earlier board. Its own constant rather than a field of [`StateScheme`], whose

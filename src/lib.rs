@@ -128,12 +128,14 @@
 //! pinned to getrandom 0.3.0–0.3.3 still does; update that dependency.)
 #![forbid(unsafe_code)]
 
+pub mod links;
 pub mod palette;
 mod render;
 pub mod state;
 
 pub use render::{
-    render, render_in, render_with_changes_in, render_with_state, render_with_state_in, WIDTH,
+    render, render_in, render_linked_in, render_with_changes_in, render_with_state,
+    render_with_state_in, render_with_state_linked_in, WIDTH,
 };
 
 use ikigai_core::{
@@ -141,6 +143,7 @@ use ikigai_core::{
     Invocation, Iri, ReprType, Representation, Request, Result, Topology, Verb,
 };
 
+use links::Links;
 use palette::Colors;
 use state::{Board, BOARD, STATE_CAP_FAMILY};
 
@@ -190,8 +193,9 @@ pub fn arrangement() -> AsyncFnEndpoint {
         Box::pin(async move {
             let of = of(inv)?;
             let colors = colors(inv)?;
+            let links = links(inv)?;
             let (bytes, media) = source_turtle(inv, &of).await?;
-            Ok(picture(&of, &bytes, &media, colors))
+            Ok(picture(&of, &bytes, &media, colors, &links))
         })
     })
     .with_description(
@@ -207,6 +211,7 @@ pub fn arrangement() -> AsyncFnEndpoint {
             .verb(Verb::Source)
             .verb(Verb::Meta)
             .input(scheme_input())
+            .input(links_input())
             .input(
                 ArgSpec::new("of")
                     .summary(
@@ -226,8 +231,9 @@ pub fn kernel() -> AsyncFnEndpoint {
     AsyncFnEndpoint::new("diagram-kernel", |inv| {
         Box::pin(async move {
             let colors = colors(inv)?;
+            let links = links(inv)?;
             let tree = focused(kernel_tree(inv).await?, inv)?;
-            Ok(svg(render_in(&tree, colors)))
+            Ok(svg(render_linked_in(&tree, colors, &links)))
         })
     })
     .with_description(
@@ -242,6 +248,7 @@ pub fn kernel() -> AsyncFnEndpoint {
             .verb(Verb::Source)
             .verb(Verb::Meta)
             .input(scheme_input())
+            .input(links_input())
             .input(focus_input())
             .requires(CAP_INSPECT)
             .output(SVG),
@@ -254,13 +261,15 @@ pub fn state() -> AsyncFnEndpoint {
     AsyncFnEndpoint::new("diagram-state", |inv| {
         Box::pin(async move {
             let colors = colors(inv)?;
+            let links = links(inv)?;
             let before = before(inv)?;
             let tree = focused(kernel_tree(inv).await?, inv)?;
-            Ok(svg(draw_state(
+            Ok(svg(render_with_state_linked_in(
                 &tree,
                 &board(inv).await?,
                 before.as_ref(),
                 colors,
+                &links,
             )))
         })
     })
@@ -278,6 +287,7 @@ pub fn state() -> AsyncFnEndpoint {
             .verb(Verb::Source)
             .verb(Verb::Meta)
             .input(scheme_input())
+            .input(links_input())
             .input(focus_input())
             .input(before_input())
             .requires(CAP_INSPECT)
@@ -292,18 +302,20 @@ pub fn state_arrangement() -> AsyncFnEndpoint {
         Box::pin(async move {
             let of = of(inv)?;
             let colors = colors(inv)?;
+            let links = links(inv)?;
             let before = before(inv)?;
             let (bytes, media) = source_turtle(inv, &of).await?;
             let tree = match std::str::from_utf8(&bytes).map(Topology::from_turtle) {
                 Ok(Ok(tree)) => focused(tree, inv)?,
                 // Not an arrangement: the same picture saying why, and no state to draw.
-                _ => return Ok(picture(&of, &bytes, &media, colors)),
+                _ => return Ok(picture(&of, &bytes, &media, colors, &links)),
             };
-            Ok(svg(draw_state(
+            Ok(svg(render_with_state_linked_in(
                 &tree,
                 &board(inv).await?,
                 before.as_ref(),
                 colors,
+                &links,
             )))
         })
     })
@@ -319,6 +331,7 @@ pub fn state_arrangement() -> AsyncFnEndpoint {
             .verb(Verb::Source)
             .verb(Verb::Meta)
             .input(scheme_input())
+            .input(links_input())
             .input(focus_input())
             .input(before_input())
             .input(
@@ -442,7 +455,7 @@ async fn source_turtle(inv: &Invocation<'_>, of: &Iri) -> Result<(Vec<u8>, Strin
 }
 
 /// The picture of what was read: the arrangement, or why it is not one.
-fn picture(of: &Iri, bytes: &[u8], media: &str, colors: Colors) -> Representation {
+fn picture(of: &Iri, bytes: &[u8], media: &str, colors: Colors, links: &Links) -> Representation {
     let Ok(text) = std::str::from_utf8(bytes) else {
         return svg(render::problem_in(
             of.as_str(),
@@ -451,7 +464,7 @@ fn picture(of: &Iri, bytes: &[u8], media: &str, colors: Colors) -> Representatio
         ));
     };
     match Topology::from_turtle(text) {
-        Ok(tree) => svg(render_in(&tree, colors)),
+        Ok(tree) => svg(render_linked_in(&tree, colors, links)),
         Err(e) if media == TURTLE => svg(render::problem_in(of.as_str(), &e.to_string(), colors)),
         Err(e) => svg(render::problem_in(
             of.as_str(),
@@ -526,14 +539,6 @@ fn focused(tree: Topology, inv: &Invocation<'_>) -> Result<Topology> {
     })
 }
 
-/// The state picture, with what changed since `before` marked when there is one.
-fn draw_state(tree: &Topology, board: &Board, before: Option<&Board>, colors: Colors) -> String {
-    match before {
-        Some(before) => render_with_changes_in(tree, board, before, colors),
-        None => render_with_state_in(tree, board, colors),
-    }
-}
-
 /// The `focus` input: draw only the space with this IRI, and what it encloses.
 fn focus_input() -> ArgSpec {
     ArgSpec::new("focus").optional().class(XSD_ANY_URI).summary(
@@ -548,6 +553,28 @@ fn before_input() -> ArgSpec {
         "an earlier board, as text/turtle of urn:throttle:state: each key that differs is \
              marked after its state word (was OPEN, new, GONE), and the words begin with what \
              changed",
+    )
+}
+
+/// The addresses a caller passed as `links`, or none. A table that does not parse, or
+/// that gives an address with a scheme other than http, https or urn, is refused.
+fn links(inv: &Invocation<'_>) -> Result<Links> {
+    match optional_str(inv, "links")? {
+        None => Ok(Links::none()),
+        Some(text) => Links::parse(text).map_err(|e| Error::InvalidArgument {
+            name: "links".to_string(),
+            detail: e.to_string(),
+        }),
+    }
+}
+
+/// The `links` input every picture declares: the host's addresses for its boxes.
+fn links_input() -> ArgSpec {
+    ArgSpec::new("links").optional().class(XSD_STRING).summary(
+        "the addresses the host gives the boxes, as JSON [{\"name\": <a space's IRI>, \
+             \"href\": <an http, https or urn address>}] (the shape of ikigai-ui's home \
+             mapping, keyed on the exact name): each box with an address is drawn as a link \
+             to it; with none, the picture is unchanged",
     )
 }
 
